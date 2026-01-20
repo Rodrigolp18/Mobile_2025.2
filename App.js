@@ -19,11 +19,16 @@ export default function App() {
 
   // Simulação de autenticação
   const authContext = {
-    signIn: (role) => {
-      setUser({ 
-        role: role, 
-        name: role === 'admin' ? 'Seu Barriga' : 'Cliente' 
-      });
+    signIn: (userOrRole) => {
+      if (typeof userOrRole === 'string') {
+        setUser({
+          role: userOrRole,
+          name: userOrRole === 'admin' ? 'Seu Barriga' : 'Cliente',
+        });
+        return;
+      }
+
+      setUser(userOrRole);
     },
     signOut: () => setUser(null),
     user,

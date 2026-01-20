@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, ScrollView } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, ScrollView, Alert } from 'react-native';
 import { useAuth } from '../../App';
+import { authenticate } from '../mock/mockDb';
 import LoginBackground from '../Imagens/logoprincipal.svg';
 import LogoIcon from '../Imagens/icone.svg';
 import GoogleIcon from '../Imagens/google-icon.svg';
@@ -13,7 +14,18 @@ export default function LoginScreen({ navigation }) {
 
   const handleLogin = () => {
     const role = isAdmin ? 'admin' : 'user';
-    signIn(role);
+    if (!email.trim() || !password) {
+      Alert.alert('Campos obrigatorios', 'Preencha email e senha para continuar.');
+      return;
+    }
+
+    const user = authenticate({ email, password, role });
+    if (!user) {
+      Alert.alert('Acesso negado', 'Email, senha ou perfil incorretos.');
+      return;
+    }
+
+    signIn(user);
   };
 
   return (

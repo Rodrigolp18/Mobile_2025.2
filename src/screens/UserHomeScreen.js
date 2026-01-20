@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Image } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Image, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../App';
 import MenuIcon from '../Imagens/linhas.svg';
@@ -20,17 +20,104 @@ import RaffleImage from '../Imagens/Rectangle 1733.png';
 export default function UserHomeScreen() {
   const { signOut } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
-  const coupons = [
-    { id: '1', store: 'Lojas Americanas', title: 'CUPOM AMERICANAS, DESCONTO NO PIX E CARTAO DE DEBITO', discount: '10% OFF' },
-    { id: '2', store: 'Lojas Americanas', title: 'CUPOM AMERICANAS, DESCONTO NO PIX E CARTAO DE DEBITO', discount: '10% OFF' },
-    { id: '3', store: 'Lojas Americanas', title: 'CUPOM AMERICANAS, DESCONTO NO PIX E CARTAO DE DEBITO', discount: '10% OFF' },
-    { id: '4', store: 'Lojas Americanas', title: 'CUPOM AMERICANAS, DESCONTO NO PIX E CARTAO DE DEBITO', discount: '10% OFF' },
-  ];
+  const [offers, setOffers] = useState([]);
+  const [offersStatus, setOffersStatus] = useState({ loading: true, error: '' });
+  const [categories, setCategories] = useState([]);
+  const [selectedCategoryId, setSelectedCategoryId] = useState(null);
 
-  const products = [
-    { id: '1', name: 'Nome do produto', price: 'R$85,00', oldPrice: 'R$99,60' },
-    { id: '2', name: 'Nome do produto', price: 'R$85,00', oldPrice: 'R$99,60' },
-  ];
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadOffers = async () => {
+      try {
+        setOffersStatus({ loading: true, error: '' });
+        const response = await fetch('https://api.escuelajs.co/api/v1/products?offset=0&limit=8');
+        if (!response.ok) {
+          throw new Error('request-failed');
+        }
+        const data = await response.json();
+        if (isMounted) {
+          setOffers(Array.isArray(data) ? data : []);
+          setOffersStatus({ loading: false, error: '' });
+        }
+      } catch (error) {
+        if (isMounted) {
+          setOffers([]);
+          setOffersStatus({ loading: false, error: 'Nao foi possivel carregar as ofertas.' });
+        }
+      }
+    };
+
+    const loadCategories = async () => {
+      try {
+        const response = await fetch('https://api.escuelajs.co/api/v1/categories');
+        if (!response.ok) {
+          throw new Error('request-failed');
+        }
+        const data = await response.json();
+        if (isMounted) {
+          setCategories(Array.isArray(data) ? data : []);
+        }
+      } catch (error) {
+        if (isMounted) {
+          setCategories([]);
+        }
+      }
+    };
+
+    loadOffers();
+    loadCategories();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const currencyFormatter = useMemo(
+    () => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }),
+    []
+  );
+
+  const filteredOffers = useMemo(() => {
+    if (!selectedCategoryId) {
+      return offers;
+    }
+
+    return offers.filter((item) => item.category?.id === selectedCategoryId);
+  }, [offers, selectedCategoryId]);
+
+  const coupons = useMemo(() => filteredOffers.slice(0, 4), [filteredOffers]);
+  const primaryProducts = useMemo(() => filteredOffers.slice(4, 6), [filteredOffers]);
+  const recommendedProducts = useMemo(() => filteredOffers.slice(6, 8), [filteredOffers]);
+
+  const getProductImage = (item) => {
+    if (item?.images?.length) {
+      return { uri: item.images[0] };
+    }
+    if (item?.image) {
+      return { uri: item.image };
+    }
+    return ProductImage;
+  };
+
+  const STORE_DOMAIN_BY_CATEGORY = {
+    Clothes: 'https://www.cea.com.br',
+    Electronics: 'https://www.magazineluiza.com.br',
+    Furniture: 'https://www.tokstok.com.br',
+    Shoes: 'https://www.netshoes.com.br',
+    Others: 'https://www.americanas.com.br',
+  };
+  const DEFAULT_STORE_DOMAIN = 'https://www.americanas.com.br';
+
+  const openProductLink = (item) => {
+    if (!item) {
+      return;
+    }
+
+    const categoryName = item.category?.name;
+    const storeUrl = STORE_DOMAIN_BY_CATEGORY[categoryName] || DEFAULT_STORE_DOMAIN;
+    Linking.openURL(storeUrl);
+  };
 
   return (
     <View style={styles.screen}>
@@ -105,17 +192,26 @@ export default function UserHomeScreen() {
           <DotOrange width={6} height={6} />
         </View>
 
-        <View style={styles.filterRow}>
-          <TouchableOpacity style={styles.filterChip}>
-            <Text style={styles.filterText}>Filtro</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          <TouchableOpacity
+            style={[styles.filterChip, !selectedCategoryId && styles.filterActive]}
+            onPress={() => setSelectedCategoryId(null)}
+          >
+            <Text style={[styles.filterText, !selectedCategoryId && styles.filterTextActive]}>Todos</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.filterChip, styles.filterActive]}>
-            <Text style={[styles.filterText, styles.filterTextActive]}>Em destaque</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.filterChip}>
-            <Text style={styles.filterText}>Mais recente</Text>
-          </TouchableOpacity>
-        </View>
+          {categories.slice(0, 8).map((category) => {
+            const isActive = selectedCategoryId === category.id;
+            return (
+              <TouchableOpacity
+                key={category.id}
+                style={[styles.filterChip, isActive && styles.filterActive]}
+                onPress={() => setSelectedCategoryId(category.id)}
+              >
+                <Text style={[styles.filterText, isActive && styles.filterTextActive]}>{category.name}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
 
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
@@ -130,18 +226,20 @@ export default function UserHomeScreen() {
             Ofertas selecionadas para voce economizar mais e descobrir produtos que valem a pena.
           </Text>
 
-          {coupons.map((item) => (
+          {offersStatus.loading && <Text style={styles.sectionSubtitle}>Carregando ofertas...</Text>}
+          {!!offersStatus.error && <Text style={styles.sectionSubtitle}>{offersStatus.error}</Text>}
+          {!offersStatus.loading && !offersStatus.error && coupons.map((item) => (
             <View key={item.id} style={styles.couponCard}>
               <View style={styles.couponHeader}>
                 <CouponIcon width={36} height={36} />
                 <View style={styles.couponInfo}>
-                  <Text style={styles.couponStore}>{item.store}</Text>
+                  <Text style={styles.couponStore}>{item.category?.name || 'Loja parceira'}</Text>
                   <Text style={styles.couponTitle}>{item.title}</Text>
                 </View>
                 <Text style={styles.couponTime}>24 h</Text>
               </View>
-              <Text style={styles.couponDiscount}>{item.discount}</Text>
-              <TouchableOpacity style={styles.couponButton}>
+              <Text style={styles.couponDiscount}>Oferta {currencyFormatter.format(item.price)}</Text>
+              <TouchableOpacity style={styles.couponButton} onPress={() => openProductLink(item)}>
                 <Text style={styles.couponButtonText}>Visualizar cupom</Text>
               </TouchableOpacity>
             </View>
@@ -152,13 +250,15 @@ export default function UserHomeScreen() {
           <Text style={styles.sectionTitleAlt}>Produtos mais visualizados</Text>
           <Text style={styles.sectionSubtitleAlt}>Ofertas selecionadas para voce economizar mais e descobrir</Text>
           <View style={styles.productRow}>
-            {products.map((item) => (
+            {!offersStatus.loading && !offersStatus.error && primaryProducts.map((item) => (
               <View key={item.id} style={styles.productCard}>
-                <Image source={ProductImage} style={styles.productImage} resizeMode="cover" />
-                <Text style={styles.productName}>{item.name}</Text>
-                <Text style={styles.productOldPrice}>{item.oldPrice}</Text>
-                <Text style={styles.productPrice}>{item.price}</Text>
-                <TouchableOpacity style={styles.productButton}>
+                <Image source={getProductImage(item)} style={styles.productImage} resizeMode="cover" />
+                <Text style={styles.productName}>{item.title}</Text>
+                <Text style={styles.productOldPrice}>
+                  {currencyFormatter.format(item.price * 1.2)}
+                </Text>
+                <Text style={styles.productPrice}>{currencyFormatter.format(item.price)}</Text>
+                <TouchableOpacity style={styles.productButton} onPress={() => openProductLink(item)}>
                   <Text style={styles.productButtonText}>Comprar</Text>
                 </TouchableOpacity>
               </View>
@@ -221,13 +321,15 @@ export default function UserHomeScreen() {
           <Text style={styles.sectionTitleAlt}>Voce tambem pode gostar</Text>
           <Text style={styles.sectionSubtitleAlt}>Ofertas selecionadas para voce economizar mais e descobrir</Text>
           <View style={styles.productRow}>
-            {products.map((item) => (
+            {!offersStatus.loading && !offersStatus.error && recommendedProducts.map((item) => (
               <View key={`rec-${item.id}`} style={styles.productCard}>
-                <Image source={ProductImage} style={styles.productImage} resizeMode="cover" />
-                <Text style={styles.productName}>{item.name}</Text>
-                <Text style={styles.productOldPrice}>{item.oldPrice}</Text>
-                <Text style={styles.productPrice}>{item.price}</Text>
-                <TouchableOpacity style={styles.productButton}>
+                <Image source={getProductImage(item)} style={styles.productImage} resizeMode="cover" />
+                <Text style={styles.productName}>{item.title}</Text>
+                <Text style={styles.productOldPrice}>
+                  {currencyFormatter.format(item.price * 1.2)}
+                </Text>
+                <Text style={styles.productPrice}>{currencyFormatter.format(item.price)}</Text>
+                <TouchableOpacity style={styles.productButton} onPress={() => openProductLink(item)}>
                   <Text style={styles.productButtonText}>Comprar</Text>
                 </TouchableOpacity>
               </View>

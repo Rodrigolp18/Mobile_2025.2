@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, ScrollView } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, ScrollView, Alert } from 'react-native';
 import { useAuth } from '../../App';
+import { addUser } from '../mock/mockDb';
 import LoginBackground from '../Imagens/logoprincipal.svg';
 
 export default function RegisterScreen({ navigation }) {
@@ -12,7 +13,17 @@ export default function RegisterScreen({ navigation }) {
 
   const handleRegister = () => {
     const role = isAdmin ? 'admin' : 'user';
-    signIn(role);
+    const result = addUser({ name, email, password, role });
+    if (!result.ok) {
+      const message =
+        result.error === 'email-taken'
+          ? 'Esse e-mail ja esta cadastrado.'
+          : 'Preencha nome, e-mail e senha para continuar.';
+      Alert.alert('Nao foi possivel cadastrar', message);
+      return;
+    }
+
+    signIn(result.user);
   };
 
   return (
